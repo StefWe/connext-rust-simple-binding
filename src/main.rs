@@ -15,7 +15,7 @@ struct DDS_DataWriter {
 }
 #[repr(C)]
 #[allow(non_camel_case_types)]
-struct HelloWorldDataWriter {
+struct DDS_OctetsDataWriter {
     _private: [u8; 0],
 }
 #[repr(C)]
@@ -30,7 +30,7 @@ struct DDS_DataReader {
 }
 #[repr(C)]
 #[allow(non_camel_case_types)]
-struct HelloWorldDataReader {
+struct DDS_OctetsDataReader {
     _private: [u8; 0],
 }
 #[repr(C)]
@@ -40,15 +40,16 @@ struct DDS_SampleInfo {
 }
 #[repr(C)]
 #[allow(non_camel_case_types)]
-struct HelloWorld {
-    msg: *mut i8,
+struct DDS_Octets {
+    length: i32,
+    value: *mut i8,
 }
 
 const DDS_RETCODE_OK: i32 = 0;
 
 extern "C" {
     fn DDS_DomainParticipantFactory_get_instance() -> *mut DDS_DomainParticipantFactory;
-    fn HelloWorldTypeSupport_register_type(
+    fn DDS_OctetsTypeSupport_register_type(
         participant: *mut DDS_DomainParticipant,
         type_name: *const i8,
     ) -> i32;
@@ -68,23 +69,21 @@ extern "C" {
         participant: *mut DDS_DomainParticipant,
         datawriter_full_name: *const i8,
     ) -> *mut DDS_DataWriter;
-    fn HelloWorldDataWriter_narrow(writer: *mut DDS_DataWriter) -> *mut HelloWorldDataWriter;
-    fn HelloWorldTypeSupport_create_data() -> *mut HelloWorld;
-    fn HelloWorldDataWriter_write(
-        writer: *mut HelloWorldDataWriter,
-        instance_data: *mut HelloWorld,
+    fn DDS_OctetsDataWriter_narrow(writer: *mut DDS_DataWriter) -> *mut DDS_OctetsDataWriter;
+    fn DDS_Octets_new_w_size(size: i32) -> *mut DDS_Octets;
+    fn DDS_OctetsDataWriter_write(
+        writer: *mut DDS_OctetsDataWriter,
+        instance_data: *mut DDS_Octets,
         handle: *const DDS_InstanceHandle_t,
     ) -> i32;
-    fn HelloWorldTypeSupport_delete_data(sample: *mut HelloWorld) -> i32;
-
     fn DDS_DomainParticipant_lookup_datareader_by_name(
         participant: *mut DDS_DomainParticipant,
         datareader_full_name: *const i8,
     ) -> *mut DDS_DataReader;
-    fn HelloWorldDataReader_narrow(writer: *mut DDS_DataReader) -> *mut HelloWorldDataReader;
-    fn HelloWorldDataReader_take_next_sample(
-        reader: *mut HelloWorldDataReader,
-        received_data: *mut HelloWorld,
+    fn DDS_OctetsDataReader_narrow(writer: *mut DDS_DataReader) -> *mut DDS_OctetsDataReader;
+    fn DDS_OctetsDataReader_take_next_sample(
+        reader: *mut DDS_OctetsDataReader,
+        received_data: *mut DDS_Octets,
         sample_info: *mut DDS_SampleInfo,
     ) -> i32;
     fn DDS_DomainParticipant_delete_contained_entities(
@@ -96,6 +95,7 @@ extern "C" {
     ) -> i32;
     fn DDS_DomainParticipantFactory_finalize_instance() -> i32;
     static DDS_HANDLE_NIL: DDS_InstanceHandle_t;
+    fn DDS_Octets_delete(dds_octets: *mut DDS_Octets);
 }
 
 #[derive(Debug)]
@@ -130,11 +130,11 @@ fn main() -> Result<(), String> {
         return Err("Failed to get DomainParticipantFactory instance".to_string());
     }
 
-    let type_name = std::ffi::CString::new("HelloWorld").unwrap();
+    let type_name = std::ffi::CString::new("DDS_Octets").unwrap();
     let retcode = unsafe {
         DDS_DomainParticipantFactory_register_type_support(
             factory,
-            HelloWorldTypeSupport_register_type,
+            DDS_OctetsTypeSupport_register_type,
             type_name.as_ptr(),
         )
     };
@@ -153,16 +153,16 @@ fn main() -> Result<(), String> {
         return Err("Failed to create DomainParticipant".to_string());
     }
 
-    let helloworld = unsafe { HelloWorldTypeSupport_create_data() };
-    if helloworld.is_null() {
-        return Err("Failed to create Sample".to_string());
+    let dds_octets = unsafe { DDS_Octets_new_w_size(128) };
+    if dds_octets.is_null() {
+        return Err("Failed to create DDS_Octets Sample".to_string());
     }
 
     match mode {
         Mode::Publisher => {
             let datawriter_name = std::ffi::CString::new("MyPublisher::MyWriter").unwrap();
             let datawriter = unsafe {
-                HelloWorldDataWriter_narrow(DDS_DomainParticipant_lookup_datawriter_by_name(
+                DDS_OctetsDataWriter_narrow(DDS_DomainParticipant_lookup_datawriter_by_name(
                     participant,
                     datawriter_name.as_ptr(),
                 ))
@@ -175,12 +175,13 @@ fn main() -> Result<(), String> {
                 let msg = format!("Hello world, I said {idx} times");
                 for (i, &byte) in msg.as_bytes().iter().enumerate() {
                     unsafe {
-                        *((*helloworld).msg.add(i)) = byte as i8;
+                        (*dds_octets).length += 1;
+                        *((*dds_octets).value.add(i)) = byte as i8;
                     }
                 }
 
                 let retcode =
-                    unsafe { HelloWorldDataWriter_write(datawriter, helloworld, &DDS_HANDLE_NIL) };
+                    unsafe { DDS_OctetsDataWriter_write(datawriter, dds_octets, &DDS_HANDLE_NIL) };
                 if retcode != DDS_RETCODE_OK {
                     return Err(format!("Failed to write sample: {retcode}"));
                 }
@@ -192,7 +193,7 @@ fn main() -> Result<(), String> {
         Mode::Subscriber => {
             let datareader_name = std::ffi::CString::new("MySubscriber::MyReader").unwrap();
             let datareader = unsafe {
-                HelloWorldDataReader_narrow(DDS_DomainParticipant_lookup_datareader_by_name(
+                DDS_OctetsDataReader_narrow(DDS_DomainParticipant_lookup_datareader_by_name(
                     participant,
                     datareader_name.as_ptr(),
                 ))
@@ -205,14 +206,14 @@ fn main() -> Result<(), String> {
                 /* We dont want to replicate DDS_SampleInfo, lets reserve enough memory for it */
                 let unused_sample_info = [0u8; 4096];
                 let retcode = unsafe {
-                    HelloWorldDataReader_take_next_sample(
+                    DDS_OctetsDataReader_take_next_sample(
                         datareader,
-                        helloworld,
+                        dds_octets,
                         &unused_sample_info as *const u8 as *mut DDS_SampleInfo,
                     )
                 };
                 if retcode == DDS_RETCODE_OK {
-                    let c_str = unsafe { std::ffi::CStr::from_ptr((*helloworld).msg) };
+                    let c_str = unsafe { std::ffi::CStr::from_ptr((*dds_octets).value) };
                     let str_slice = c_str.to_str().unwrap();
                     println!("Sample received: {}", str_slice);
                 }
@@ -222,10 +223,7 @@ fn main() -> Result<(), String> {
 
     // Teardown
     {
-        let retcode = unsafe { HelloWorldTypeSupport_delete_data(helloworld) };
-        if retcode != DDS_RETCODE_OK {
-            return Err(format!("Failed to delete sample: {retcode}"));
-        }
+        unsafe { DDS_Octets_delete(dds_octets) };
 
         let retcode = unsafe { DDS_DomainParticipant_delete_contained_entities(participant) };
         if retcode != DDS_RETCODE_OK {

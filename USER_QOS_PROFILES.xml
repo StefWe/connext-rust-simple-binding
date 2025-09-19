@@ -12,8 +12,8 @@
     <!-- Domain Library -->
     <domain_library name="MyDomainLibrary" >
         <domain name="MyDomain" domain_id="0">
-            <register_type name="HelloWorld" type_ref="HelloWorld" />
-            <topic name="MyTopic" register_type_ref="HelloWorld"/>
+            <register_type name="DDS_Octets"/>
+            <topic name="MyTopic" register_type_ref="DDS_Octets"/>
         </domain>
     </domain_library>
 
