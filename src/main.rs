@@ -44,7 +44,30 @@ struct DDS_Octets {
     length: i32,
     value: *mut i8,
 }
+#[repr(C)]
+#[allow(non_camel_case_types)]
+struct DDS_Topic {
+    _private: [u8; 0],
+}
+// #[repr(C)]
+// #[allow(non_camel_case_types)]
+// struct DDS_StatusMask {
+//     _private: [u8; 0],
+// }
+#[repr(C)]
+#[allow(non_camel_case_types)]
+struct DDSTopicListener {
+    _private: [u8; 0],
+}
+#[repr(C)]
+#[allow(non_camel_case_types)]
+struct DDS_TopicQos {
+    _private: [u8; 0],
+}
 
+#[allow(non_camel_case_types)]
+pub type DDS_StatusMask = u32;
+const DDS_STATUS_MASK_NONE: DDS_StatusMask = 0;
 const DDS_RETCODE_OK: i32 = 0;
 
 extern "C" {
@@ -96,6 +119,33 @@ extern "C" {
     fn DDS_DomainParticipantFactory_finalize_instance() -> i32;
     static DDS_HANDLE_NIL: DDS_InstanceHandle_t;
     fn DDS_Octets_delete(dds_octets: *mut DDS_Octets);
+    fn DDS_DomainParticipant_create_topic(
+        participant: *mut DDS_DomainParticipant,
+        topic: *const i8, // Name for the new Topic, must not exceed 255 characters
+        type_name: *const i8,
+        topic_qos: *const DDS_TopicQos,
+        listener: *const DDSTopicListener,
+        mask: DDS_StatusMask,
+    ) -> *mut DDS_Topic;
+    fn DDS_OctetsTypeSupport_get_type_name() -> *const i8;
+
+    // static DDS_TOPIC_QOS_DEFAULT: DDS_TopicQos;
+    // static DDS_STATUS_MASK_NONE: DDS_StatusMask;
+
+    //static DDS_STATUS_MASK_NONE: std::os::raw::c_uint;
+    static DDS_TOPIC_QOS_DEFAULT: DDS_TopicQos;
+}
+
+pub struct DdsConstants;
+
+impl DdsConstants {
+    // pub fn status_mask_none() -> std::os::raw::c_uint {
+    //     unsafe { DDS_STATUS_MASK_NONE }
+    // }
+
+    pub fn topic_qos_default() -> &'static DDS_TopicQos {
+        unsafe { &DDS_TOPIC_QOS_DEFAULT }
+    }
 }
 
 #[derive(Debug)]
@@ -156,6 +206,21 @@ fn main() -> Result<(), String> {
     let dds_octets = unsafe { DDS_Octets_new_w_size(128) };
     if dds_octets.is_null() {
         return Err("Failed to create DDS_Octets Sample".to_string());
+    }
+
+    let topic_name = std::ffi::CString::new("demo").unwrap();
+    let new_topic = unsafe {
+        DDS_DomainParticipant_create_topic(
+            participant,
+            topic_name.as_ptr(),
+            DDS_OctetsTypeSupport_get_type_name(),
+            DdsConstants::topic_qos_default(),
+            std::ptr::null_mut(),
+            DDS_STATUS_MASK_NONE, //DdsConstants::status_mask_none(),
+        )
+    };
+    if new_topic.is_null() {
+        return Err("Failed to create new topic".to_string());
     }
 
     match mode {
