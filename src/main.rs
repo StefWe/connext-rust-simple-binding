@@ -1,154 +1,10 @@
-#[repr(C)]
-#[allow(non_camel_case_types)]
-struct DDS_DomainParticipantFactory {
-    _private: [u8; 0],
-}
-#[repr(C)]
-#[allow(non_camel_case_types)]
-struct DDS_DomainParticipant {
-    _private: [u8; 0],
-}
-#[repr(C)]
-#[allow(non_camel_case_types)]
-struct DDS_DataWriter {
-    _private: [u8; 0],
-}
-#[repr(C)]
-#[allow(non_camel_case_types)]
-struct DDS_OctetsDataWriter {
-    _private: [u8; 0],
-}
-#[repr(C)]
-#[allow(non_camel_case_types)]
-struct DDS_InstanceHandle_t {
-    _private: [u8; 0],
-}
-#[repr(C)]
-#[allow(non_camel_case_types)]
-struct DDS_DataReader {
-    _private: [u8; 0],
-}
-#[repr(C)]
-#[allow(non_camel_case_types)]
-struct DDS_OctetsDataReader {
-    _private: [u8; 0],
-}
-#[repr(C)]
-#[allow(non_camel_case_types)]
-struct DDS_SampleInfo {
-    _private: [u8; 0],
-}
-#[repr(C)]
-#[allow(non_camel_case_types)]
-struct DDS_Octets {
-    length: i32,
-    value: *mut i8,
-}
-#[repr(C)]
-#[allow(non_camel_case_types)]
-struct DDS_Topic {
-    _private: [u8; 0],
-}
-// #[repr(C)]
-// #[allow(non_camel_case_types)]
-// struct DDS_StatusMask {
-//     _private: [u8; 0],
-// }
-#[repr(C)]
-#[allow(non_camel_case_types)]
-struct DDSTopicListener {
-    _private: [u8; 0],
-}
-#[repr(C)]
-#[allow(non_camel_case_types)]
-struct DDS_TopicQos {
-    _private: [u8; 0],
-}
+#![allow(non_upper_case_globals)]
+#![allow(non_camel_case_types)]
+#![allow(non_snake_case)]
+#![allow(improper_ctypes)]
 
-#[allow(non_camel_case_types)]
-pub type DDS_StatusMask = u32;
-const DDS_STATUS_MASK_NONE: DDS_StatusMask = 0;
-const DDS_RETCODE_OK: i32 = 0;
+include!(concat!(env!("OUT_DIR"), "/bindings.rs"));
 
-extern "C" {
-    fn DDS_DomainParticipantFactory_get_instance() -> *mut DDS_DomainParticipantFactory;
-    fn DDS_OctetsTypeSupport_register_type(
-        participant: *mut DDS_DomainParticipant,
-        type_name: *const i8,
-    ) -> i32;
-    fn DDS_DomainParticipantFactory_register_type_support(
-        DDS_DomainParticipantFactory: *mut DDS_DomainParticipantFactory,
-        DDS_DomainParticipantFactory_RegisterTypeFunction: unsafe extern "C" fn(
-            *mut DDS_DomainParticipant,
-            *const i8,
-        ) -> i32,
-        type_name: *const i8,
-    ) -> i32;
-    fn DDS_DomainParticipantFactory_create_participant_from_config(
-        factory: *mut DDS_DomainParticipantFactory,
-        configuration_name: *const i8,
-    ) -> *mut DDS_DomainParticipant;
-    fn DDS_DomainParticipant_lookup_datawriter_by_name(
-        participant: *mut DDS_DomainParticipant,
-        datawriter_full_name: *const i8,
-    ) -> *mut DDS_DataWriter;
-    fn DDS_OctetsDataWriter_narrow(writer: *mut DDS_DataWriter) -> *mut DDS_OctetsDataWriter;
-    fn DDS_Octets_new_w_size(size: i32) -> *mut DDS_Octets;
-    fn DDS_OctetsDataWriter_write(
-        writer: *mut DDS_OctetsDataWriter,
-        instance_data: *mut DDS_Octets,
-        handle: *const DDS_InstanceHandle_t,
-    ) -> i32;
-    fn DDS_DomainParticipant_lookup_datareader_by_name(
-        participant: *mut DDS_DomainParticipant,
-        datareader_full_name: *const i8,
-    ) -> *mut DDS_DataReader;
-    fn DDS_OctetsDataReader_narrow(writer: *mut DDS_DataReader) -> *mut DDS_OctetsDataReader;
-    fn DDS_OctetsDataReader_take_next_sample(
-        reader: *mut DDS_OctetsDataReader,
-        received_data: *mut DDS_Octets,
-        sample_info: *mut DDS_SampleInfo,
-    ) -> i32;
-    fn DDS_DomainParticipant_delete_contained_entities(
-        participant: *mut DDS_DomainParticipant,
-    ) -> i32;
-    fn DDS_DomainParticipantFactory_delete_participant(
-        factory: *mut DDS_DomainParticipantFactory,
-        participant: *mut DDS_DomainParticipant,
-    ) -> i32;
-    fn DDS_DomainParticipantFactory_finalize_instance() -> i32;
-    static DDS_HANDLE_NIL: DDS_InstanceHandle_t;
-    fn DDS_Octets_delete(dds_octets: *mut DDS_Octets);
-    fn DDS_DomainParticipant_create_topic(
-        participant: *mut DDS_DomainParticipant,
-        topic: *const i8, // Name for the new Topic, must not exceed 255 characters
-        type_name: *const i8,
-        topic_qos: *const DDS_TopicQos,
-        listener: *const DDSTopicListener,
-        mask: DDS_StatusMask,
-    ) -> *mut DDS_Topic;
-    fn DDS_OctetsTypeSupport_get_type_name() -> *const i8;
-
-    // static DDS_TOPIC_QOS_DEFAULT: DDS_TopicQos;
-    // static DDS_STATUS_MASK_NONE: DDS_StatusMask;
-
-    //static DDS_STATUS_MASK_NONE: std::os::raw::c_uint;
-    static DDS_TOPIC_QOS_DEFAULT: DDS_TopicQos;
-}
-
-pub struct DdsConstants;
-
-impl DdsConstants {
-    // pub fn status_mask_none() -> std::os::raw::c_uint {
-    //     unsafe { DDS_STATUS_MASK_NONE }
-    // }
-
-    pub fn topic_qos_default() -> &'static DDS_TopicQos {
-        unsafe { &DDS_TOPIC_QOS_DEFAULT }
-    }
-}
-
-#[derive(Debug)]
 enum Mode {
     Publisher,
     Subscriber,
@@ -184,7 +40,7 @@ fn main() -> Result<(), String> {
     let retcode = unsafe {
         DDS_DomainParticipantFactory_register_type_support(
             factory,
-            DDS_OctetsTypeSupport_register_type,
+            Some(DDS_OctetsTypeSupport_register_type),
             type_name.as_ptr(),
         )
     };
@@ -208,21 +64,6 @@ fn main() -> Result<(), String> {
         return Err("Failed to create DDS_Octets Sample".to_string());
     }
 
-    let topic_name = std::ffi::CString::new("demo").unwrap();
-    let new_topic = unsafe {
-        DDS_DomainParticipant_create_topic(
-            participant,
-            topic_name.as_ptr(),
-            DDS_OctetsTypeSupport_get_type_name(),
-            DdsConstants::topic_qos_default(),
-            std::ptr::null_mut(),
-            DDS_STATUS_MASK_NONE, //DdsConstants::status_mask_none(),
-        )
-    };
-    if new_topic.is_null() {
-        return Err("Failed to create new topic".to_string());
-    }
-
     match mode {
         Mode::Publisher => {
             let datawriter_name = std::ffi::CString::new("MyPublisher::MyWriter").unwrap();
@@ -241,7 +82,7 @@ fn main() -> Result<(), String> {
                 for (i, &byte) in msg.as_bytes().iter().enumerate() {
                     unsafe {
                         (*dds_octets).length += 1;
-                        *((*dds_octets).value.add(i)) = byte as i8;
+                        *((*dds_octets).value.add(i)) = byte;
                     }
                 }
 
@@ -278,7 +119,8 @@ fn main() -> Result<(), String> {
                     )
                 };
                 if retcode == DDS_RETCODE_OK {
-                    let c_str = unsafe { std::ffi::CStr::from_ptr((*dds_octets).value) };
+                    let c_str =
+                        unsafe { std::ffi::CStr::from_ptr((*dds_octets).value as *const i8) };
                     let str_slice = c_str.to_str().unwrap();
                     println!("Sample received: {}", str_slice);
                 }
