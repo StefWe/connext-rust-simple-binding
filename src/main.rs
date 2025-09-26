@@ -3,6 +3,9 @@
 #![allow(non_snake_case)]
 #![allow(improper_ctypes)]
 
+use std::thread;
+use std::time::Duration;
+
 include!(concat!(env!("OUT_DIR"), "/bindings.rs"));
 
 enum Mode {
@@ -97,33 +100,47 @@ fn main() -> Result<(), String> {
             }
         }
         Mode::Subscriber => {
-            let datareader_name = std::ffi::CString::new("MySubscriber::MyReader").unwrap();
-            let datareader = unsafe {
-                DDS_OctetsDataReader_narrow(DDS_DomainParticipant_lookup_datareader_by_name(
+            let subscriber = unsafe {
+                DDS_DomainParticipant_create_subscriber(
                     participant,
-                    datareader_name.as_ptr(),
+                    &DDS_SUBSCRIBER_QOS_DEFAULT,
+                    std::ptr::null_mut(),
+                    0,
+                )
+            };
+            if subscriber.is_null() {
+                return Err("Failed to create subscriber".to_string());
+            }
+
+            let listener = DDS_DataReaderListener {
+                as_listener: DDS_Listener {
+                    listener_data: std::ptr::null_mut(),
+                },
+                on_requested_deadline_missed: None,
+                on_requested_incompatible_qos: None,
+                on_sample_rejected: None,
+                on_liveliness_changed: None,
+                on_data_available: Some(on_data_available),
+                on_subscription_matched: None,
+                on_sample_lost: None,
+            };
+
+            let topic_name = std::ffi::CString::new("MyTopic").unwrap();
+            let reader = unsafe {
+                DDS_OctetsDataReader_narrow(DDS_Subscriber_create_datareader(
+                    subscriber,
+                    DDS_DomainParticipant_lookup_topicdescription(participant, topic_name.as_ptr()),
+                    &DDS_DATAREADER_QOS_DEFAULT,
+                    &listener,
+                    DDS_DATA_AVAILABLE_STATUS,
                 ))
             };
-            if datareader.is_null() {
-                return Err("Failed to lookup DataReader".to_string());
+            if reader.is_null() {
+                return Err("Failed to create DDS_OctetsDataReader".to_string());
             }
 
             loop {
-                /* We dont want to replicate DDS_SampleInfo, lets reserve enough memory for it */
-                let unused_sample_info = [0u8; 4096];
-                let retcode = unsafe {
-                    DDS_OctetsDataReader_take_next_sample(
-                        datareader,
-                        dds_octets,
-                        &unused_sample_info as *const u8 as *mut DDS_SampleInfo,
-                    )
-                };
-                if retcode == DDS_RETCODE_OK {
-                    let c_str =
-                        unsafe { std::ffi::CStr::from_ptr((*dds_octets).value as *const i8) };
-                    let str_slice = c_str.to_str().unwrap();
-                    println!("Sample received: {}", str_slice);
-                }
+                thread::sleep(Duration::from_millis(100));
             }
         }
     }
@@ -150,4 +167,42 @@ fn main() -> Result<(), String> {
     }
 
     Ok(())
+}
+
+extern "C" fn on_data_available(
+    listener_data: *mut ::std::os::raw::c_void,
+    reader: *mut DDS_DataReader,
+) {
+    let reader = unsafe { DDS_OctetsDataReader_narrow(reader) };
+    if reader.is_null() {
+        println!("Failed to create DDS_OctetsDataReader");
+        return;
+    }
+
+    let mut dds_octets: DDS_Octets = unsafe { std::mem::zeroed() };
+    dds_octets.value = std::ptr::null_mut();
+    dds_octets.length = 0;
+
+    let mut sample_info: DDS_SampleInfo = unsafe { std::mem::zeroed() };
+    let retcode =
+        unsafe { DDS_OctetsDataReader_take_next_sample(reader, &mut dds_octets, &mut sample_info) };
+
+    if retcode == DDS_RETCODE_OK && sample_info.valid_data != 0 {
+        println!("dds_octets.length: {}", dds_octets.length);
+        let data =
+            unsafe { std::slice::from_raw_parts(dds_octets.value, dds_octets.length as usize) };
+        // If you expect a string:
+        if let Ok(str_slice) = std::str::from_utf8(data) {
+            println!("Callback function received: {}", str_slice);
+        } else {
+            println!("Received non-UTF8 octets: {:?}", data);
+        }
+    }
+
+    // After processing the sample:
+    if dds_octets.value.is_null() {
+        unsafe { DDS_OctetBuffer_free(dds_octets.value) };
+    }
+    dds_octets.value = std::ptr::null_mut();
+    dds_octets.length = 0;
 }
